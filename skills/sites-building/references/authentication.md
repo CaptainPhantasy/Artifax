@@ -1,104 +1,35 @@
 # Authentication
 
-Identity in a Sites site comes from request headers injected by the hosting
-layer, never from anything the site computes itself. This document describes
-the pattern generally and uses the OpenAI plug (see
-`connectors/openai/README.md`) as the reference implementation; copy the
-pattern for other plugs.
+Sites built from this platform ship with **no login**. Every page is public.
+Who can reach a site is decided by the host that serves it, not by the app.
 
-## Choosing Authentication
+## Default: no login
 
-Choose the authentication model that matches where the site will run.
+Do not add a sign-in flow, an auth provider, or auth routes to a site unless
+the product explicitly needs per-person accounts.
 
-- For sites used inside an OpenAI workspace, prefer the platform-provided
-  authenticated-user headers when the site only needs to know the current OpenAI
-  user.
-- For routes that should only be visible after ChatGPT sign-in, use
-  dispatch-owned SIWC from the default starter instead of adding app-owned auth.
-- For sites that need public sign-in or external identity providers, do not
-  scaffold an app-owned auth stack from a starter. Confirm the current platform
-  auth path before implementation.
-- Do not add a full auth stack when the workspace-authenticated user header is
-  sufficient for the product.
+"Per-person accounts" means the site must remember a specific individual
+across visits — saved records, a personal dashboard, or writes attributed to
+a named user. A portfolio, landing page, or brochure site never needs this.
 
-Internal workspace sites can read the forwarded authenticated user email from the
-`oai-authenticated-user-email` request header.
+## Sharing without login
 
-For SIWC-authenticated workspace sites, the dispatcher may also forward the
-current user's non-empty SIWC `name` claim as
-`oai-authenticated-user-full-name`. That value is percent-encoded UTF-8 and is
-sent with an `oai-authenticated-user-full-name-encoding` header set to
-`percent-encoded-utf-8`. Treat the full name as optional, decode it only when
-the encoding header matches, and do not depend on name-split headers.
+Two levels cover almost everything, and neither needs an account:
 
-## Adding Authentication
+- **Public** — anyone with the address can open the site. Nothing to build.
+- **Specific people** — hand each person an unguessable address (or a secret
+  link). The host enforces this; the app stays anonymous.
 
-Use this flow when the site needs sign-in-gated or identity-aware behavior.
+Both are enforced by the host, so the same build works under either setting
+with no code change.
 
-1. Decide which auth model the product needs:
-   - use dispatch-owned SIWC for browser routes that should only be visible
-     after ChatGPT sign-in. This works whether the route needs the forwarded
-     user information or only needs an authenticated viewer.
-   - do not add SIWC just because a site is public or published. Add it only
-     when the requested product has a concrete sign-in-gated surface.
-   - use the workspace-authenticated user header directly only when no route
-     needs to initiate sign-in.
-   - keep authorization decisions in server-side code for every site.
-   - do not add app-owned public sign-in or external OAuth from a starter;
-     confirm the current platform auth path before implementation.
-2. For dispatch-owned SIWC routes:
-   - treat SIWC as authentication, not workspace authorization. A successful
-     sign-in identifies a ChatGPT user but does not prove workspace membership.
-     Use the Sites hosting platform's access policy controls for workspace-wide
-     restrictions, or enforce an explicit server-side membership or allowlist
-     check when a route must exclude non-members.
-   - import the ready-to-use helpers from
-     `templates/vinext-starter/app/chatgpt-auth.ts`.
-   - use `getChatGPTUser()` for optional signed-in UI, such as rendering a
-     "Sign in with ChatGPT" button for anonymous users and account details for
-     signed-in users.
-   - call `requireChatGPTUser(returnTo)` only in server-rendered browser page
-     flows that should redirect to `/signin-with-chatgpt`.
-   - do not implement app routes for `/signin-with-chatgpt`,
-     `/signout-with-chatgpt`, or `/callback`; dispatch owns those paths.
-   - keep `returnTo` to same-origin relative paths such as `/profile` or
-     `/notes/123?tab=activity`.
-   - mark protected pages `export const dynamic = "force-dynamic"` because
-     they depend on per-request identity headers.
-   - when a protected page needs path or query parameters in `returnTo`, compute
-     `returnTo` in the page component and call `requireChatGPTUser` from a
-     nested async server component. This avoids Vinext page-probe redirects
-     before the real search params are available.
-   - use `/signout-with-chatgpt?return_to=...` for browser sign-out links.
-   - for API routes or server actions that require identity, check
-     `getChatGPTUser()` server-side and reject missing identity instead of
-     trusting client-side affordances.
-3. For workspace-authenticated sites:
-   - read `oai-authenticated-user-email` from request headers where identity is
-     needed.
-   - read and decode `oai-authenticated-user-full-name` only when a display name
-     improves the product, and always fall back to email because the full name
-     header may be absent.
-4. Add sign-in-gated product flows only where the site actually needs protected
-   visibility or identity-aware behavior.
+## If a product needs real accounts
 
-## Local Development
+Do not default to any provider, and do not scaffold an auth stack from a
+starter. Confirm the platform's chosen auth path first, then implement it as
+its own scoped change. Keep authorization decisions in server-side code.
 
-While the site runs locally with `vite dev`, the starter's build plugin
-simulates the plug's sign-in flow so sign-in-gated routes can be developed and
-reviewed before any plug is connected. The simulation is loopback-only and is
-never included in a production build.
+## Access control is the host's job
 
-- sign in at `/signin-with-chatgpt?return_to=...` as a fixed local user
-- sign out at `/signout-with-chatgpt?return_to=...`
-- the simulated identity is stable across dev-server restarts
-
-The real hosting dispatch owns those paths in production; the local simulation
-only stands in while developing offline.
-
-Common SIWC fits include pages or endpoints that should not be visible to
-anonymous visitors, account/profile pages, user-specific dashboards,
-saved/user-owned records, write actions that should be attributed to the current
-ChatGPT user, and explicit "sign in to continue" flows. Do not use SIWC for
-public landing pages, static content, read-only public data, or device-local UI
-preferences.
+The site does not decide who may see it. Set access at the host: private
+first; open or shared only on explicit approval.
