@@ -1,3 +1,5 @@
 .floyd/
 .DS_Store
 .sites/
+node_modules/
+BUILT_SITES/

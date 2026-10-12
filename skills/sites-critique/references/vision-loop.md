@@ -10,6 +10,17 @@ sees it.
 node skills/sites-critique/scripts/critique.mjs <project-dir> <url>
 ```
 
+The page has to be served first. For an exported bundle:
+
+```bash
+node skills/sites-hosting/scripts/preview-server.mjs <bundle-dir> 8100
+```
+
+Do not reach for `python3 -m http.server` here: it resets connections under the
+parallel image loads a real browser issues, and the fault card then reports
+`broken-images` and `console errors: net::ERR_CONNECTION_RESET` for files that
+are perfectly fine. Verify with a loop of parallel fetches before believing it.
+
 Produces, in `<project-dir>/.sites/critique/`:
 
 - `desktop-light.png`, `desktop-dark.png`
@@ -21,11 +32,28 @@ Produces, in `<project-dir>/.sites/critique/`:
 prints the one-line install command. An in-app browser tool is an acceptable
 substitute — open the URL, resize, toggle theme, screenshot.)
 
+### When the reviewer cannot see images
+
+A text-only model cannot answer the critique prompt from the PNGs. Run the
+measurable half instead, and answer the prompt with numbers:
+
+```bash
+node skills/sites-critique/scripts/design-metrics.mjs <url>
+```
+
+It reports, per viewport: horizontal overflow with the offending elements, every
+text/background pair below WCAG AA, the distinct font sizes in the first screen,
+real characters-per-line for every prose block, interactive targets under 24px,
+what takes up the first screen by area, and a colour census. Say plainly in the
+handoff that the images were not looked at — a metrics pass is evidence of
+measurement, not of taste.
+
 ### The fault card
 
 `faults.json` is objective, per viewport and theme: horizontal overflow,
-broken images, tap targets under 24px, an empty main, missing `lang`/`title`,
-and console errors. It is **data, not a fix** — the script never edits source,
+broken images, tap targets under 24px, text/background contrast below WCAG AA,
+an empty main, missing `lang`/`title`, and console errors. It is **data, not a
+fix** — the script never edits source,
 because the fixes are design decisions. Read it first: it is the checklist of
 things that are unambiguously wrong *before* you apply taste. Structure:
 

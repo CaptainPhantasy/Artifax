@@ -90,6 +90,72 @@ function probePage() {
     return r.width < 24 || r.height < 24;
   }).length;
 
+  // Text/background contrast, measured against the nearest opaque ancestor
+  // background. Catches the one class of defect the design tokens keep
+  // producing: a 500-level accent used as 12px text on its own 100-level tinted
+  // background -- #dc2626 on #fee2e2 measures 3.95:1 and fails AA.
+  const parseColour = (value) => {
+    const m = value?.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const parts = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+    if (parts.length < 3) return null;
+    return { rgb: parts.slice(0, 3), a: parts.length > 3 ? parts[3] : 1 };
+  };
+  const channel = (v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = ([r, g, b]) =>
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  const contrastOf = (fg, bg) => {
+    const [hi, lo] = [luminance(fg), luminance(bg)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const backgroundOf = (el) => {
+    let node = el;
+    while (node && node !== document.documentElement) {
+      const c = parseColour(getComputedStyle(node).backgroundColor);
+      if (c && c.a > 0.85) return c.rgb;
+      node = node.parentElement;
+    }
+    return (
+      parseColour(getComputedStyle(document.body).backgroundColor)?.rgb ?? [
+        255, 255, 255,
+      ]
+    );
+  };
+
+  const contrastFails = [];
+  for (const el of document.querySelectorAll(
+    "h1,h2,h3,h4,p,a,li,dt,dd,span,figcaption,strong,button",
+  )) {
+    const hasOwnText = [...el.childNodes].some(
+      (n) => n.nodeType === 3 && n.textContent.trim().length > 1,
+    );
+    if (!hasOwnText) continue;
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const box = el.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) continue;
+    const fg = parseColour(style.color);
+    if (!fg) continue;
+
+    const size = parseFloat(style.fontSize);
+    const bold = (parseInt(style.fontWeight, 10) || 400) >= 700;
+    // WCAG AA: 3:1 for large text (>=24px, or bold >=18.66px), else 4.5:1
+    const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+    const got = contrastOf(fg.rgb, backgroundOf(el));
+    if (got < need) {
+      contrastFails.push({
+        tag: el.tagName.toLowerCase(),
+        text: el.textContent.trim().replace(/\s+/g, " ").slice(0, 42),
+        ratio: +got.toFixed(2),
+        need,
+        size: Math.round(size),
+      });
+    }
+  }
+
   const main = document.querySelector("main") ?? document.body;
   const mainTextLength = (main?.innerText ?? "").trim().length;
 
@@ -113,6 +179,14 @@ function probePage() {
     mainTextLength,
     headingCount,
     overflowing,
+    contrastFails: contrastFails.length,
+    contrastSample: contrastFails
+      .slice(0, 3)
+      .map(
+        (f) =>
+          `${f.ratio}:1 (needs ${f.need}) ${f.size}px <${f.tag}> "${f.text}"`,
+      )
+      .join(" | "),
   };
 }
 
@@ -129,6 +203,8 @@ function faultsFrom(probe, viewport, theme) {
     out.push({ ...at, id: "broken-images", severity: "error", message: `${probe.brokenImages} image(s) failed to load.` });
   if (probe.tinyTargets > 0)
     out.push({ ...at, id: "tiny-tap-targets", severity: "warning", message: `${probe.tinyTargets} of ${probe.interactive} interactive element(s) are under 24px.` });
+  if (probe.contrastFails > 0)
+    out.push({ ...at, id: "text-contrast", severity: "warning", message: `${probe.contrastFails} text element(s) below WCAG AA contrast.`, evidence: probe.contrastSample });
   if (probe.mainTextLength < 20)
     out.push({ ...at, id: "empty-main", severity: "error", message: "Main content area renders almost no text." });
   if (probe.headingCount === 0)
