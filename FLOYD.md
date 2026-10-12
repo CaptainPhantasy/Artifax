@@ -16,6 +16,7 @@ scripts/package-site.sh PROJECT_DIR ARCHIVE  # validate + stage dist/, .sites/ho
 scripts/compile-tokens.sh         # regenerate styles/tokens.css from the DTCG source
 scripts/critique.sh PROJECT_DIR [URL]  # screenshot desktop+mobile x light+dark into .sites/critique/
 scripts/quality-gate.sh PROJECT_DIR    # static gate; live audits when SITES_AUDIT_URL is set
+scripts/publish-site.sh PROJECT_DIR SLUG --mode serve|funnel   # ToolBench plug: render + place on the shelf
 ```
 
 - `QUALITY_GATE=1 scripts/package-site.sh …` runs the quality gate and aborts on blocking failures before packaging.
@@ -46,8 +47,9 @@ Publishing is pluggable (see Hosting in `README.md`). Default deliverable: valid
 - `skills/sites-critique/` — `SKILL.md`, `references/` (rubric, vision-loop), `scripts/critique.mjs`
 - `skills/sites-quality/` — `SKILL.md`, `references/gates.md`, `scripts/quality-gate.mjs`
 - `skills/sites-building/` — `SKILL.md`, `scripts/init-site.sh`, `references/` (authentication, persistence-and-storage), `templates/vinext-starter/`
-- `skills/sites-hosting/` — `SKILL.md` (plug contract + hand-off), `scripts/package-site.sh`
+- `skills/sites-hosting/` — `SKILL.md` (plug contract + hand-off), `scripts/package-site.sh`, `scripts/static-export.mjs`, `scripts/publish-site.sh`
 - `connectors/openai/` — OpenAI Sites plug as received (manifest, app id, README with call sequence)
+- `connectors/toolbench/` — the local-shelf plug (serve vs funnel, approval rule, shelf layout, server-side Funnel route)
 - `assets/` — logo.svg, icon.svg
 - `README.md`, `LICENSE` (MIT)
 
