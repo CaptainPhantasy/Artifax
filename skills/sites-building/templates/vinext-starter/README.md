@@ -23,6 +23,8 @@ This starter does not use `wrangler.jsonc`.
 - edit site code under `app/`
 - `.sites/hosting.json` declares optional logical D1 and R2 bindings
 - `vite.config.ts` simulates declared bindings for local development
+- `build/sites-vite-plugin.ts` packages deployment metadata on build and
+  simulates plug sign-in during `vite dev`
 - `db/schema.ts` starts intentionally empty
 - `examples/d1/` contains an optional D1 example surface
 - `drizzle.config.ts` supports local migration generation when needed
@@ -62,6 +64,20 @@ helper remain anonymous-compatible.
 Sign-in establishes identity only; it does not prove workspace membership.
 Use the hosting platform's access controls for workspace-wide restrictions,
 or enforce explicit server-side membership checks.
+
+## Local development sign-in
+
+`vite dev` simulates the plug's sign-in flow so protected pages can be built
+before a plug is connected. The simulation is loopback-only and is never
+included in a production build.
+
+- Visit `/signin-with-chatgpt?return_to=/` to sign in as a fixed local user
+  (`seedy@sites.test`, "Seedy").
+- Visit `/signout-with-chatgpt?return_to=/` to sign out.
+- The mock identity is stable across dev-server restarts.
+
+The real hosting dispatch owns these paths in production; the dev simulation
+only stands in while running locally.
 
 ## Useful Commands
 

@@ -82,6 +82,20 @@ Use this flow when the site needs sign-in-gated or identity-aware behavior.
 4. Add sign-in-gated product flows only where the site actually needs protected
    visibility or identity-aware behavior.
 
+## Local Development
+
+While the site runs locally with `vite dev`, the starter's build plugin
+simulates the plug's sign-in flow so sign-in-gated routes can be developed and
+reviewed before any plug is connected. The simulation is loopback-only and is
+never included in a production build.
+
+- sign in at `/signin-with-chatgpt?return_to=...` as a fixed local user
+- sign out at `/signout-with-chatgpt?return_to=...`
+- the simulated identity is stable across dev-server restarts
+
+The real hosting dispatch owns those paths in production; the local simulation
+only stands in while developing offline.
+
 Common SIWC fits include pages or endpoints that should not be visible to
 anonymous visitors, account/profile pages, user-specific dashboards,
 saved/user-owned records, write actions that should be attributed to the current
