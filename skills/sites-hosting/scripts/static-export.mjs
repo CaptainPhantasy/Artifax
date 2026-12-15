@@ -15,7 +15,7 @@
 
 import { cp, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const TYPES = {
@@ -107,13 +107,57 @@ const context = {
 // Asset and link URLs in the rendered HTML are root-absolute ("/assets/x.css").
 // A published bundle usually lives below the host root ("/apps/name/"), so each
 // URL is rewritten to be relative to the page's own depth.
+//
+// Three shapes carry a URL and only the first is a plain attribute:
+//   - single-URL attributes: src, href, poster, data-src, data-rsc-css-href
+//   - `srcset`, whose value is a comma-separated "URL [descriptor]" list, so it
+//     needs per-candidate rewriting rather than one swap of the whole value
+//   - `url(...)` inside a <style> block, which the worker may inline
+// CSS files copied afterwards go through rewriteCssRootUrls below.
 function rewriteRootUrls(html, depth) {
-  const prefix = depth === 0 ? "./" : "../".repeat(depth);
-  const swap = (value) =>
-    value.startsWith("//") || !value.startsWith("/") ? value : prefix + value.slice(1);
-  return html.replace(
+  const at = (value) => {
+    if (value.startsWith("//") || !value.startsWith("/")) return value;
+    return depthPrefix(depth) + value.slice(1);
+  };
+  let out = html.replace(
     /(\s(?:src|href|poster|data-src|data-rsc-css-href)\s*=\s*)(["'])(\/[^"']*)\2/gi,
-    (_match, lead, quote, value) => lead + quote + swap(value) + quote,
+    (_match, lead, quote, value) => lead + quote + at(value) + quote,
+  );
+  // srcset / imagesrcset: each candidate is "URL descriptor", comma separated.
+  out = out.replace(
+    /(\s(?:srcset|imagesrcset)\s*=\s*)(["'])([^"']*)\2/gi,
+    (_match, lead, quote, value) =>
+      lead +
+      quote +
+      value
+        .split(",")
+        .map((candidate) => {
+          const [, pad, url, rest] = candidate.match(/^(\s*)(\S+)([\s\S]*)$/) ?? [];
+          return pad === undefined ? candidate : `${pad}${at(url)}${rest}`;
+        })
+        .join(",") +
+      quote,
+  );
+  // <style> blocks the worker inlined: url(...) resolves against the page.
+  return out.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_m, open, css, close) =>
+    open + rewriteCssRootUrls(css, depth) + close,
+  );
+}
+
+function depthPrefix(depth) {
+  return depth === 0 ? "./" : "../".repeat(depth);
+}
+
+// Rewrite root-absolute url(...) references inside CSS text. `depth` is the
+// distance from the bundle root to whatever the CSS is resolved against: the
+// page for an inlined <style> block, the stylesheet's own directory for a .css
+// file. Protocol-relative (//host/x) references are left alone.
+function rewriteCssRootUrls(css, depth) {
+  const prefix = depthPrefix(depth);
+  return css.replace(
+    /(url\(\s*)(["']?)(\/[^"')]*)\2(\s*\))/gi,
+    (_match, lead, quote, value, tail) =>
+      lead + quote + (value.startsWith("//") ? value : prefix + value.slice(1)) + quote + tail,
   );
 }
 
@@ -143,10 +187,30 @@ for (const route of routes) {
   written.push({ route, file, bytes: Buffer.byteLength(html) });
 }
 
-// Copy the built client assets beside the pages.
+// Copy the built client assets beside the pages. Stylesheets are rewritten on
+// the way out: their root-absolute url(...) references would otherwise keep
+// pointing at the host root once the bundle is served from /apps/<slug>/.
+// A stylesheet in a subdirectory is rewritten relative to its own location.
+async function copyClientEntry(src, dest, depth = 0) {
+  const info = await stat(src);
+  if (info.isDirectory()) {
+    await mkdir(dest, { recursive: true });
+    for (const child of await readdir(src)) {
+      await copyClientEntry(join(src, child), join(dest, child), depth + 1);
+    }
+    return;
+  }
+  if (src.endsWith(".css")) {
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, rewriteCssRootUrls(await readFile(src, "utf8"), depth));
+    return;
+  }
+  await cp(src, dest, { recursive: true });
+}
+
 for (const entry of await readdir(clientDir)) {
   if (SKIP_FROM_EXPORT.has(entry)) continue;
-  await cp(join(clientDir, entry), join(out, entry), { recursive: true });
+  await copyClientEntry(join(clientDir, entry), join(out, entry));
 }
 
 const summary = {

@@ -1,9 +1,45 @@
 // Objective design metrics for a rendered page — the measurable half of the
 // vision critique, for when the reviewing model cannot see images.
-// usage: node design-metrics.mjs <url>
-import { chromium } from "playwright";
+//
+//   node design-metrics.mjs <url> [project-dir]
+//
+// Playwright is resolved from the SITE PROJECT, not from this platform script.
+// A bare `import "playwright"` searches the ancestors of this file, so a
+// Playwright installed by `npm i -D playwright` in the generated site is never
+// found (and running from the site directory does not help: ESM resolution is
+// relative to the importing module). Same approach as critique.mjs.
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 
-const url = process.argv[2] ?? "http://127.0.0.1:8101/";
+const [, , urlArg, projectArg] = process.argv;
+const url = urlArg ?? "http://127.0.0.1:8101/";
+const projectDir = resolve(projectArg ?? process.env.SITES_PROJECT_DIR ?? process.cwd());
+
+const require = createRequire(resolve(projectDir, "package.json"));
+
+function loadPlaywright() {
+  for (const name of ["playwright", "playwright-core", "@playwright/test"]) {
+    try {
+      return require(name);
+    } catch {}
+  }
+  return null;
+}
+
+const playwright = loadPlaywright();
+if (!playwright) {
+  console.error(
+    [
+      `Playwright is not installed in ${projectDir}.`,
+      "Enable the measurable critique pass with:",
+      "  npm i -D playwright && npx playwright install chromium",
+      "Then re-run:  node skills/sites-critique/scripts/design-metrics.mjs " + url + " " + projectDir,
+    ].join("\n"),
+  );
+  process.exit(0);
+}
+
+const chromium = playwright.chromium;
 
 const viewports = {
   desktop: { width: 1440, height: 900 },

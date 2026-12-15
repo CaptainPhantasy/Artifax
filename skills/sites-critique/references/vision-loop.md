@@ -38,8 +38,13 @@ A text-only model cannot answer the critique prompt from the PNGs. Run the
 measurable half instead, and answer the prompt with numbers:
 
 ```bash
-node skills/sites-critique/scripts/design-metrics.mjs <url>
+node skills/sites-critique/scripts/design-metrics.mjs <url> <project-dir>
 ```
+
+`<project-dir>` is the generated site whose `node_modules` holds Playwright — the
+same project you passed to `critique.mjs`. It defaults to the current directory,
+but pass it explicitly when you run the command from anywhere else: Playwright is
+resolved from that project, not from the platform.
 
 It reports, per viewport: horizontal overflow with the offending elements, every
 text/background pair below WCAG AA, the distinct font sizes in the first screen,

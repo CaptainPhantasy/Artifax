@@ -90,14 +90,42 @@ if [[ -n "$git_ready" ]]; then
   fi
   mkdir -p "$git_ready"
 
+  # The export destination is frequently inside the project — the documented
+  # `package-site.sh . --git-ready ./exported-site` shape. It already exists by
+  # now, so the glob below finds it and `cp` tries to copy the directory into
+  # itself (`cp: cannot copy a directory ... into itself`, then a nonzero exit
+  # under `set -e` and no initial commit). Resolve both sides and prune the
+  # destination: skip it when it is an entry, and copy around it when it sits
+  # inside one.
+  # Compare canonical paths (`pwd -P`): on macOS /var is a symlink to
+  # /private/var, so a raw string compare of the two never matches.
+  project_abs="$(cd "$project" && pwd -P)"
+  git_ready_abs="$(cd "$git_ready" && pwd -P)"
+
+  copy_source() {
+    local src="$1" dest="$2" child
+    [[ "$src" == "$git_ready_abs" ]] && return 0
+    if [[ "$git_ready_abs" == "$src"/* ]]; then
+      # The destination is below this source dir: recurse so it gets pruned
+      # rather than dropped together with its parent.
+      mkdir -p "$dest"
+      for child in "$src"/.[!.]* "$src"/*; do
+        [[ -e "$child" ]] || continue
+        copy_source "$child" "$dest/${child##*/}"
+      done
+      return 0
+    fi
+    cp -R "$src" "$dest"
+  }
+
   # Copy source only — skip dependencies, build output, and machine caches so
   # the export is small and clean regardless of local build state.
-  for entry in "$project"/.[!.]* "$project"/*; do
+  for entry in "$project_abs"/.[!.]* "$project_abs"/*; do
     [[ -e "$entry" ]] || continue
     case "${entry##*/}" in
       node_modules|dist|.next|.vinext|.wrangler|coverage|outputs|work|.git|.DS_Store) continue ;;
     esac
-    cp -R "$entry" "$git_ready"/
+    copy_source "$entry" "$git_ready/${entry##*/}"
   done
   # Drop generated verification artifacts; keep the hosting contract.
   rm -f "$git_ready/.sites/quality.json"
