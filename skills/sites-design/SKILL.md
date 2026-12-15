@@ -50,6 +50,11 @@ shadow-md` — never `bg-[#f5f5f5]`.
 Read [design system](references/design-system.md) for the full token contract,
 the light/dark strategy, and the exact "check before preview" procedure.
 
+To pick a look from a catalog instead of inventing one, read
+[stylebook](references/stylebook.md): the Legacy Design Studio Stylebook holds
+117 ready-made styles, fits a project's content into any of them, and exports
+the style source as a handoff.
+
 ## Applying a brand
 
 When the user provides a brand — a logo, a palette, fonts, a design file, or an
