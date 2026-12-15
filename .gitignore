@@ -3,3 +3,24 @@
 .sites/
 node_modules/
 BUILT_SITES/
+
+# Build residue. Unanchored on purpose: templates and generated sites nest their
+# own build output (e.g. Website_Templates/*/.next), so these must match at any
+# depth. `build/` is deliberately NOT ignored here — the starter template keeps
+# source in build/ (skills/sites-building/templates/vinext-starter/build/).
+.next/
+.next-*/
+out/
+dist/
+.turbo/
+.vinext/
+.wrangler/
+*.tsbuildinfo
+
+# Quarantine area: stray drops that are not this repo's work are moved here
+# (never deleted), and are deliberately not part of the repository.
+_quarantine/
+
+# Local agent tool state (CHIMERA runtime): contains live session locks. Only the
+# top level is ignored, so the same name further down is still checked normally.
+/.chimera/
