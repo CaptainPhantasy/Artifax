@@ -63,6 +63,42 @@ site, push the source using the plug's credential as a per-command header,
 package, save a version tied to the pushed source, deploy (private first),
 and poll status. Its README carries the full sequence.
 
+## ToolBench plug (the local shelf)
+
+The active plug for this workspace. Publishing goes to the local shelf on the
+`inference` server, inside the tailnet — no account, no key, no third party in
+the path. `connectors/toolbench/README.md` is the source of truth for its
+arguments; the shape is:
+
+```bash
+scripts/publish-site.sh PROJECT_DIR SLUG --mode serve|funnel
+```
+
+**Ask before every publish.** The two modes are different promises, and the
+human owns the choice:
+
+- **serve** — only their own devices can open it.
+- **funnel** — anyone with the link can open it, from anywhere, with no login.
+
+Ask one line: *"Which do you want for this one — serve (only your devices) or
+funnel (anyone with the link)?"* Default to **serve** if the answer is missing
+or ambiguous. Funnel needs an explicit yes **in that exchange**; an earlier
+approval, a general "make it public", or your own judgment is not approval for
+this site, and re-publishing never inherits one. Pass `--approved-public` only
+after the human has said yes; the script refuses funnel without it.
+
+Other rules for this plug:
+
+- The slug is the registration. Reuse the existing slug instead of making a new
+  one; never give a different site someone else's word.
+- Publish the finished site only. The plug exports the rendered pages and the
+  built client assets; never copy sources, drafts, or discarded options.
+- A `serve` publish is live the moment it lands. A `funnel` publish is **not**
+  public until the single server-side route in the plug README answers — never
+  report it as public before that, and keep that step out of the human's update.
+- If the shelf is not reachable, say so and stop. Do not publish somewhere else
+  and call it done.
+
 ## Existing sites and advanced capabilities
 
 - Reuse the existing `project_id` and valid credentials recorded for the

@@ -11,16 +11,28 @@
 // Exit code: 0 when passing or advisory-only; 1 when a BLOCKING check fails AND
 // QUALITY_GATE=1 is set. Without QUALITY_GATE=1 it never fails the process.
 
-import { readFile, writeFile, mkdir, readdir, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { resolve, join, extname } from "node:path";
+import { resolve, join, extname, dirname } from "node:path";
 
 const projectDir = resolve(process.argv[2] ?? process.cwd());
 const auditUrl = process.env.SITES_AUDIT_URL || "";
 const enforcing = process.env.QUALITY_GATE === "1";
 
-const SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".sites", ".wrangler", ".vinext", "drizzle"]);
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  ".git",
+  ".sites",
+  ".next",
+  ".vinext",
+  ".wrangler",
+  "drizzle",
+  "coverage",
+  "outputs",
+  "work",
+]);
 const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".html", ".mdx"]);
 const TOKEN_FILES = [/tokens\.css$/, /preview\.css$/];
 
@@ -35,12 +47,9 @@ async function walk(dir, acc = []) {
     return acc;
   }
   for (const e of entries) {
-    if (e.name.startsWith(".") && e.name !== ".sites") {
-      if (SKIP_DIRS.has(e.name) || e.name === ".git") continue;
-    }
+    if (SKIP_DIRS.has(e.name) || e.name === ".git") continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) {
-      if (SKIP_DIRS.has(e.name)) continue;
       await walk(p, acc);
     } else if (CODE_EXT.has(extname(e.name))) {
       acc.push(p);
@@ -60,6 +69,14 @@ function stripCommentsAndStrings(src) {
     .replace(/'(?:\\.|[^'])*'/g, "''");
 }
 
+function stripComments(src) {
+  // Blank comments but keep string literals: class names live in strings and
+  // must remain inspectable by the palette check.
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:])\/\/[^\n]*/g, "$1 ");
+}
+
 // ---------- static checks ----------
 const files = await walk(projectDir);
 const rel = (f) => f.replace(projectDir + "/", "");
@@ -75,6 +92,19 @@ for (const file of files) {
     if (hex) record("advisory", "raw-color", rel(file), `${hex.length} hex literal(s): ${[...new Set(hex)].slice(0, 4).join(", ")}`);
     const fn = code.match(/\b(rgb|hsl)a?\(/g);
     if (fn) record("advisory", "raw-color", rel(file), `${fn.length} rgb()/hsl() literal(s)`);
+  }
+
+  // default-palette utilities bypass the token system (bg-gray-100, text-slate-500, …)
+  const paletteHits = stripComments(src).match(
+    /\b(?:bg|text|border|ring|divide|outline|from|via|to|fill|stroke|accent|caret|decoration|placeholder|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g,
+  );
+  if (paletteHits) {
+    record(
+      "blocking",
+      "raw-palette",
+      rel(file),
+      `${paletteHits.length} default-palette class(es): ${[...new Set(paletteHits)].slice(0, 4).join(", ")}`,
+    );
   }
 
   // images without alt
@@ -101,15 +131,52 @@ for (const file of files) {
   if (ph) record("advisory", "placeholder-text", rel(file), [...new Set(ph.map((s) => s.toLowerCase()))].join(", "));
 }
 
-// exactly one h1 across rendered app pages, and html lang
+// Follow relative imports from a file to capture the component tree a route
+// actually renders. Bare/aliased imports (react, @/…) are not resolved — the
+// route's own heading markup virtually always lives in its relative tree.
+const RESOLVE_EXT = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"];
+async function reachable(file, seen = new Set()) {
+  const abs = resolve(file);
+  if (seen.has(abs)) return seen;
+  seen.add(abs);
+  let src;
+  try {
+    src = await readFile(abs, "utf8");
+  } catch {
+    return seen;
+  }
+  const specs = [
+    ...src.matchAll(/\bfrom\s+["']([^"']+)["']/g),
+    ...src.matchAll(/\bimport\s+["']([^"']+)["']/g),
+  ]
+    .map((m) => m[1])
+    .filter((s) => s.startsWith("."));
+  for (const spec of specs) {
+    const base = resolve(dirname(abs), spec);
+    for (const ext of RESOLVE_EXT) {
+      const cand = base + ext;
+      if (existsSync(cand) && statSync(cand).isFile()) {
+        await reachable(cand, seen);
+        break;
+      }
+    }
+  }
+  return seen;
+}
+
+// exactly one h1 across the files a route renders, and html lang
 const appDir = join(projectDir, "app");
 if (existsSync(appDir)) {
   const pageFiles = (await walk(appDir)).filter((f) => /page\.(tsx|jsx)$/.test(f));
   for (const p of pageFiles) {
-    const src = await readFile(p, "utf8");
-    const h1 = (src.match(/<h1\b/g) ?? []).length;
-    if (h1 === 0) record("advisory", "heading-h1", rel(p), "no <h1> on page");
-    if (h1 > 1) record("advisory", "heading-h1", rel(p), `${h1} <h1> elements on page`);
+    const tree = await reachable(p);
+    let h1 = 0;
+    for (const f of tree) {
+      const src = await readFile(f, "utf8").catch(() => "");
+      h1 += (src.match(/<h1\b/g) ?? []).length;
+    }
+    if (h1 === 0) record("advisory", "heading-h1", rel(p), "no <h1> reachable from this route");
+    if (h1 > 1) record("advisory", "heading-h1", rel(p), `${h1} <h1> elements reachable from this route`);
   }
 }
 const layout = [join(appDir, "layout.tsx"), join(appDir, "layout.jsx")].find(existsSync);

@@ -23,45 +23,24 @@ This starter does not use `wrangler.jsonc`.
 - edit site code under `app/`
 - `.sites/hosting.json` declares optional logical D1 and R2 bindings
 - `vite.config.ts` simulates declared bindings for local development
+- `build/sites-vite-plugin.ts` packages deployment metadata on build
 - `db/schema.ts` starts intentionally empty
 - `examples/d1/` contains an optional D1 example surface
 - `drizzle.config.ts` supports local migration generation when needed
 - if your sandbox cannot deliver file-change events, set
   `SITES_HMR_POLLING=1` to switch HMR to polling
 
-## Identity Headers
+## No login
 
-Hosting plugs may forward the current user's identity as request headers.
-Treat them as optional and untrusted, and fall back from full name to email
-when the full name is absent.
+Sites built from this starter ship with **no authentication**. Every page is
+public. Who can see a site is decided by the host that serves it — an
+unguessable URL for "only these people", or open for "anyone" — never by the
+app itself.
 
-The bundled `app/chatgpt-auth.ts` module implements this pattern for the
-OpenAI plug's headers (`oai-authenticated-user-email`, optional
-`oai-authenticated-user-full-name`); see `connectors/openai/README.md` in
-the platform root. Copy the pattern for other plugs rather than importing
-plug assumptions into the site.
-
-## Optional ChatGPT Sign-In (OpenAI plug)
-
-The `app/chatgpt-auth.ts` module provides helpers for optional or required
-ChatGPT sign-in when the site is hosted through the OpenAI plug:
-
-- `getChatGPTUser()` for optional signed-in UI.
-- `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- `chatGPTSignInPath(returnTo)` / `chatGPTSignOutPath(returnTo)` for links;
-  pass a same-origin relative `returnTo` path.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
-
-The hosting dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`,
-`/callback`, the OAuth cookies, and identity header injection. Do not
-implement app routes for those reserved paths. Routes that do not import the
-helper remain anonymous-compatible.
-
-Sign-in establishes identity only; it does not prove workspace membership.
-Use the hosting platform's access controls for workspace-wide restrictions,
-or enforce explicit server-side membership checks.
+Do not add a sign-in flow, an auth provider, or auth routes unless the
+product explicitly needs per-person accounts (sign-in that remembers an
+individual across visits). If that need appears, confirm the platform's auth
+path before building it.
 
 ## Useful Commands
 

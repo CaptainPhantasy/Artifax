@@ -21,8 +21,8 @@ The OpenAI Sites service is driven through its connector calls:
 
 Identity note: sites hosted through this plug may receive OpenAI identity
 headers (`oai-authenticated-user-email`, optional
-`oai-authenticated-user-full-name`). The starter's `app/chatgpt-auth.ts`
-module reads exactly those headers and is useful only under this plug.
+`oai-authenticated-user-full-name`). Sites built here ship with no login and
+do not read these headers by default; add support only if a product needs it.
 
 ## Status
 

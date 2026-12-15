@@ -100,6 +100,13 @@ reports one plain-language result. OpenAI's Sites service ships as the
 first optional plug under `connectors/openai/`; others follow the same
 contract.
 
+The local-shelf plug (`connectors/toolbench/`) publishes to a self-hosted
+shelf on the tailnet: the finished site is rendered to plain files and placed
+in one folder, reachable by the owner's own devices. The agent asks **serve**
+(your devices only) or **funnel** (anyone with the link) before every publish,
+explains the difference in those words, and nothing goes public without an
+explicit yes in that exchange.
+
 With `QUALITY_GATE=1`, `package-site.sh` enforces the quality gate before
 packaging — blocking accessibility failures abort the release.
 

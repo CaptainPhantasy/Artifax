@@ -16,6 +16,7 @@ scripts/package-site.sh PROJECT_DIR ARCHIVE  # validate + stage dist/, .sites/ho
 scripts/compile-tokens.sh         # regenerate styles/tokens.css from the DTCG source
 scripts/critique.sh PROJECT_DIR [URL]  # screenshot desktop+mobile x light+dark into .sites/critique/
 scripts/quality-gate.sh PROJECT_DIR    # static gate; live audits when SITES_AUDIT_URL is set
+scripts/publish-site.sh PROJECT_DIR SLUG --mode serve|funnel   # ToolBench plug: render + place on the shelf
 ```
 
 - `QUALITY_GATE=1 scripts/package-site.sh …` runs the quality gate and aborts on blocking failures before packaging.
@@ -46,8 +47,9 @@ Publishing is pluggable (see Hosting in `README.md`). Default deliverable: valid
 - `skills/sites-critique/` — `SKILL.md`, `references/` (rubric, vision-loop), `scripts/critique.mjs`
 - `skills/sites-quality/` — `SKILL.md`, `references/gates.md`, `scripts/quality-gate.mjs`
 - `skills/sites-building/` — `SKILL.md`, `scripts/init-site.sh`, `references/` (authentication, persistence-and-storage), `templates/vinext-starter/`
-- `skills/sites-hosting/` — `SKILL.md` (plug contract + hand-off), `scripts/package-site.sh`
+- `skills/sites-hosting/` — `SKILL.md` (plug contract + hand-off), `scripts/package-site.sh`, `scripts/static-export.mjs`, `scripts/publish-site.sh`
 - `connectors/openai/` — OpenAI Sites plug as received (manifest, app id, README with call sequence)
+- `connectors/toolbench/` — the local-shelf plug (serve vs funnel, approval rule, shelf layout, server-side Funnel route)
 - `assets/` — logo.svg, icon.svg
 - `README.md`, `LICENSE` (MIT)
 
@@ -63,7 +65,7 @@ The starter also ships the design substrate: `styles/tokens.css` (generated) + `
 - **`sites-preview`** metadata marker (renamed from `codex-preview`) marks the temporary starter skeleton page.
 - D1 access via `getDb()` in `db/index.ts`; schema in `db/schema.ts`; migrations in `drizzle/`. One statement per `prepare()`; use `batch([...])` for multiples; never `env.DB.exec()` for multiline SQL.
 - The `sites()` Vite plugin (`build/sites-vite-plugin.ts`) copies `.sites/hosting.json` + `drizzle/` into `dist/.sites/` on build.
-- Hosting plugs follow a fixed contract (register → persist `project_id` → deploy exact source → one plain result; private first, shared/public requires explicit approval). Identity is plug-injected headers; `app/chatgpt-auth.ts` implements the OpenAI plug's headers as the reference pattern.
+- Hosting plugs follow a fixed contract (register → persist `project_id` → deploy exact source → one plain result; private first, shared/public requires explicit approval). Sites ship with **no login**: who can reach a site is decided by the host (unguessable URL or open), never by the app.
 - **Tokens are the only source of values.** Site code uses token-backed Tailwind utilities or `var(--…)`; no raw hex/rgb and no arbitrary pixel spacing. Edit `tokens.json` and run `scripts/compile-tokens.sh` — never hand-edit `tokens.css`. `init-site.sh` re-copies the compiled tokens into generated sites so the system stays current.
 - **Components come from `components/ui/`** (or Radix/React Aria/Ark for more); every interactive element satisfies the a11y contract in `skills/sites-design/references/component-catalog.md`.
 - The quality gate (`skills/sites-quality/scripts/quality-gate.mjs`) is advisory by default; `QUALITY_GATE=1` makes blocking accessibility failures fatal. It never suppresses a finding.
@@ -85,6 +87,6 @@ The starter also ships the design substrate: `styles/tokens.css` (generated) + `
 - The template as received had **no lockfile**; `init-site.sh` falls back to `npm install`. If a lockfile exists in the template, keep it committed so `npm ci` stays reproducible.
 - HMR polling: `SITES_HMR_POLLING=1` opts in; the legacy `CODEX_SANDBOX=seatbelt` trigger still works (kept for compatibility).
 - Wrangler/Miniflare state is pinned project-local (`.wrangler/`) via env vars in `vite.config.ts`; app secrets belong in ignored `.env*` files, never in `hosting.json`.
-- Reserved auth paths (`/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`) are owned by the plug's dispatch layer — never implement routes for them. Sign-in proves identity, not membership; protected pages need `export const dynamic = "force-dynamic"`.
+- Sites ship with **no login** by default. Do not add a sign-in flow, an auth provider, or auth routes unless a product explicitly needs per-person accounts; confirm the platform's auth path first.
 - Starter is temporary infrastructure: after the first real implementation, remove `app/_sites-preview`, `react-loading-skeleton`, and the `sites-preview` marker in **generated sites** — never in the template itself (the template tests assert they exist).
 - Starter pins exact dependency versions and uses npm; preserve the package manager and lockfile in generated sites.
